@@ -4,47 +4,50 @@
 #include <time.h>
 
 #define SIZE 100000
+#define MAX_QUESTIONS 1000
+#define MAX_QUESTION_LEN 512
 
 char buffer[SIZE];
+char questions[MAX_QUESTIONS][MAX_QUESTION_LEN];
 
 void clear_buffer(){
     memset(buffer,0,SIZE);
 }
 
-char questions[1000]="What computer science skill should I practice more consistently to become a better engineer?|\
-Which weak area in my programming or problem-solving is slowing down my progress the most?|\
-What projects should I build to improve both my technical ability and my confidence?|\
-How can I write cleaner, more efficient, and more maintainable code than I do now?|\
-What study habits or daily actions would help me grow faster in the field of computer science?";
-
-void ask_question(FILE *journal_file){
-    static index=0;
-    while (questions[index]!='|' && questions[index]!='\0'){
-        printf("%c",questions[index]);
-        fprintf(journal_file,"%c",questions[index]);
-        index++;
+int load_questions(const char *path){
+    FILE *question_file = fopen(path, "r");
+    if (question_file == NULL){
+        return -1;
     }
-    index++;
-    printf("\n");
-    fprintf(journal_file,"\n");
-}
 
-int count_questions(){
-    int index=0;
-    int count=1;
-    while(questions[index]!='\0'){
-        if (questions[index]=='|'){
-            count++;
+    int count = 0;
+    while (count < MAX_QUESTIONS && fgets(questions[count], MAX_QUESTION_LEN, question_file) != NULL){
+        size_t len = strlen(questions[count]);
+        while (len > 0 && (questions[count][len - 1] == '\n' || questions[count][len - 1] == '\r')){
+            questions[count][len - 1] = '\0';
+            len--;
         }
-        index++;
+
+        if (len == 0){
+            continue;
+        }
+        count++;
     }
+
+    fclose(question_file);
     return count;
 }
 
+void ask_question(FILE *journal_file, const char *question){
+    printf("%s\n", question);
+    fprintf(journal_file, "%s\n", question);
+    fprintf(journal_file,"\n");
+}
+
 void answer_question(FILE *journal_file){
-    fgets(buffer,SIZE,stdin);
-    // fscanf(stdin,"%s",buffer);
-    // printf("your answer is: %s\n",buffer);
+    if (fgets(buffer,SIZE,stdin) == NULL){
+        strcpy(buffer, "[no input]\n");
+    }
     fprintf(journal_file,"your answer is: %s\n",buffer);
 }
 
@@ -57,16 +60,26 @@ void store_time(FILE *journal_file){
 int main(int argc, char *argv[]) {
     clear_buffer();
 
-    //how many question are there?
-    int question_count=count_questions();
-    // printf("There are %d questions.\n",question_count);
+    (void)argc;
+    (void)argv;
+
+    int question_count = load_questions("questions.txt");
+    if (question_count <= 0){
+        fprintf(stderr, "Failed to load questions from questions.txt\n");
+        return 1;
+    }
+
     FILE *journal_file=fopen("journal.log","a+");
+    if (journal_file == NULL){
+        fprintf(stderr, "Failed to open journal.log\n");
+        return 1;
+    }
 
     //store time
     store_time(journal_file);
 
     for(int i=0;i<question_count;i++){
-        ask_question(journal_file);
+        ask_question(journal_file, questions[i]);
         answer_question(journal_file);
     }
 
